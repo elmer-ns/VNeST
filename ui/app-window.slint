@@ -67,7 +67,10 @@ component AboutPage inherits Rectangle {
     in-out property <State> state;
 
     VerticalLayout {
-        padding: 10px;
+        padding-left: 100px;
+        padding-right: 100px;
+        padding-top: 10px;
+
         alignment: space-around;
 
         Text {
@@ -77,7 +80,7 @@ component AboutPage inherits Rectangle {
         }
 
         VerticalLayout {
-            padding: 0px;
+            spacing: 15px;
             alignment: center;
 
             Text {
@@ -88,6 +91,22 @@ component AboutPage inherits Rectangle {
             StyledText {
                 horizontal-alignment: center;
                 text: @markdown("Källkod: [github.com/elmer-ns/VNeST](https://github.com/elmer-ns/VNeST)");
+
+                link-clicked(link) => {
+                    Platform.open-url(link);
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                width: 75%;
+
+                background: black;
+            }
+
+            StyledText {
+                text: @markdown("**Baserat på:**\n Edmonds, L. A. (2014). Tutorial for Verb Network Strengthening Treatment (VNeST): Detailed description of the treatment protocol with corresponding theoretical rationale. *SIG 2 Perspectives on Neurophysiology and Neurogenic Speech and Language Disorders, 24(3)*, 78–88. [https://doi.org/10.1044/nnsld24.3.78](https://doi.org/10.1044/nnsld24.3.78)");
+                horizontal-alignment: center;
 
                 link-clicked(link) => {
                     Platform.open-url(link);
@@ -124,11 +143,11 @@ component VNeST inherits Rectangle {
 
     callback reset_focus();
 
-    public function reset() {
+    public function reset(verb: string) {
         state = VNeSTState.basic-phrase;
         second-pass = false;
 
-        basic_phrase.reset();
+        basic_phrase.reset(verb);
         expand_phrase.reset();
     }
 
@@ -158,13 +177,15 @@ component VNeST inherits Rectangle {
                 visible: false;
                 vertical-stretch: 1;
 
+                second-pass: second-pass;
+
                 reset_focus => {
                     reset_focus();
                 }
 
                 exit => {
                     app_state = State.menu;
-                    self.reset();
+                    self.reset("");
                 }
 
                 done => {
@@ -190,9 +211,9 @@ component VNeST inherits Rectangle {
                 done => {
                     if second-pass {
                         app_state = State.menu;
-                        reset();
+                        reset("");
                     } else {
-                        reset();
+                        reset(self.verb);
                         second-pass = true;
                     }
                 }
@@ -248,7 +269,7 @@ export component AppWindow inherits Window {
     }
 
     default-font-family: "Space Mono";
-    default-font-size: 28px;
+    default-font-size: 22px;
     full-screen: false;
 
     preferred-width: 600px;
