@@ -12,5 +12,4 @@ accepted = [
     "Zlib",
     "NCSA",
     "BSL-1.0",
-    "LicenseRef-Slint-Royalty-free-2.0", # Allowed since "Made with Slint" graphic is included, and this software is not built for embedded systems
 ]
