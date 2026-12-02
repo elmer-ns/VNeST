@@ -20,7 +20,9 @@ impl MainMenu {
                     .size(24)
                     .center(),
                 row![
-                    button(text("Starta")).style(button::primary),
+                    button(text("Starta"))
+                        .on_press(Message::Start)
+                        .style(button::primary),
                     button(text("Om"))
                         .on_press(Message::About)
                         .style(button::secondary)
