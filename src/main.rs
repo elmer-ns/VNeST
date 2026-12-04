@@ -4,8 +4,11 @@ mod about;
 mod main_menu;
 mod vnest;
 
+use iced::event::listen_with;
+use iced::keyboard::key::Named;
+use iced::keyboard::{Key, key};
 use iced::widget::{Space, button, column, container, row, text};
-use iced::{Element, Font, Length, Task, Theme, font};
+use iced::{Element, Font, Length, Size, Subscription, Task, Theme, font};
 
 use crate::about::About;
 use crate::main_menu::MainMenu;
@@ -20,8 +23,13 @@ const FONT: Font = Font::MONOSPACE;
 
 fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
+        .window(iced::window::Settings {
+            min_size: Some(Size::new(600.0, 400.0)),
+            ..Default::default()
+        })
         .theme(App::theme)
         .default_font(FONT)
+        .subscription(App::subscription)
         .run()
 }
 
@@ -45,7 +53,7 @@ impl State {
     }
     pub fn next(&mut self) {
         match self {
-            State::MainMenu(_) => (),
+            State::MainMenu(_) => *self = State::VNeST(VNeST::new()),
             State::About(_) => (),
             State::VNeST(vnest) => {
                 if !vnest.next() {
@@ -146,6 +154,29 @@ impl App {
         ]
         .padding(16)
         .into()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        listen_with(|event, status, id| match event {
+            iced::Event::Keyboard(event) => match event {
+                iced::keyboard::Event::KeyReleased {
+                    key,
+                    modified_key,
+                    physical_key,
+                    location,
+                    modifiers,
+                } => match key {
+                    Key::Named(named) => match named {
+                        Named::Enter | Named::ArrowDown => Some(Message::Next),
+                        Named::Escape | Named::ArrowUp => Some(Message::Back),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })
     }
 
     fn theme(&self) -> Theme {

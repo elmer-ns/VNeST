@@ -14,3 +14,4 @@ getrandom = { version = "0.3.4", features = ["wasm_js"] }
 
 [dependencies]
 iced = "0.14.0"
+log = "0.4.35"
