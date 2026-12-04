@@ -1,29 +1,47 @@
 use std::rc::Rc;
 
 use iced::{
-    Background, Border, Color, Element, Length, Padding, Pixels, Task, Theme,
-    alignment::Horizontal,
-    widget::{Space, column, container, responsive, row, text_input},
+    Alignment, Background, Border, Color, Element, Length, Padding, Pixels, Task, Theme, Vector,
+    alignment::{Horizontal, Vertical},
+    widget::{
+        Space, checkbox, column, container, float, radio, responsive, row, stack, text, text_input,
+    },
 };
 use log::error;
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    SubjectChanged(usize, String),
-    VerbChanged(String),
-    ObjectChanged(usize, String),
+    TextChanged(String),
+    SelectPhrase(Option<usize>),
+}
+
+#[derive(Debug, Clone)]
+struct Pass {
+    phrases: Vec<Phrase>,
+    selected_phrase: Option<usize>,
+    extension: Vec<String>,
+}
+
+impl Pass {
+    fn new(phrase_count: usize, extension_count: usize) -> Self {
+        Self {
+            phrases: vec![Phrase::new(); phrase_count],
+            selected_phrase: None,
+            extension: vec![String::new(); extension_count],
+        }
+    }
 }
 
 pub struct VNeST {
-    second_pass: bool,
-    history: Vec<Stage>,
-    history_index: usize,
-
-    config: Config,
-}
-
-struct Config {
     phrase_count: usize,
+    extension_count: usize,
+
+    stage: Stage,
+
+    verb: String,
+
+    pass: usize,
+    passes: Vec<Pass>,
 }
 
 #[derive(Debug, Clone)]
@@ -32,64 +50,133 @@ struct Phrase {
     object: String,
 }
 
-impl VNeST {
-    pub fn new() -> Self {
+impl Phrase {
+    fn new() -> Self {
         Self {
-            second_pass: false,
-            history: vec![Stage::InputVerb {
-                verb: String::new(),
-            }],
-            history_index: 0,
-            config: Config { phrase_count: 3 },
+            subject: String::new(),
+            object: String::new(),
+        }
+    }
+}
+
+impl VNeST {
+    pub fn new(phrase_count: usize, extension_count: usize) -> Self {
+        Self {
+            phrase_count,
+            extension_count,
+            stage: Stage::InputVerb,
+            verb: String::new(),
+            pass: 0,
+            passes: vec![Pass::new(phrase_count, extension_count); 2],
         }
     }
 
-    fn stage(&self) -> &Stage {
-        self.history.get(self.history_index).unwrap()
-    }
-
     pub fn next(&mut self) -> bool {
-        let history_len = self.history.len();
-        if self.history_index + 1 == history_len {
-            let stage = self.history.get_mut(self.history_index).unwrap();
-            let next = stage.next(&self.config);
-
-            match next {
-                Ok(next) => {
-                    self.history.push(next);
-                    self.history_index += 1;
+        match &mut self.stage {
+            Stage::InputVerb => {
+                self.stage = Stage::CreatePhrases { row: 0, column: 0 };
+                true
+            }
+            Stage::CreatePhrases { row, column } => {
+                if *column == 0 {
+                    *column = 1;
+                    true
+                } else if *row + 1 < self.phrase_count {
+                    *row += 1;
+                    *column = 0;
+                    true
+                } else {
+                    self.stage = Stage::ReadPhrases { row: 0 };
                     true
                 }
-                Err(no_next_stage) => match no_next_stage {
-                    NoNextStage::Step => true,
-                    NoNextStage::Done => false,
-                    NoNextStage::Error => panic!(),
-                },
             }
-        } else if self.history_index > history_len {
-            unreachable!()
-        } else {
-            self.history_index += 1;
-            true
+            Stage::ReadPhrases { row } => {
+                // NOTE: We are including the top row containing the verb and labels as row 0, which means phrase 0 is on row 1, unlike in the other stages
+                if *row < self.phrase_count {
+                    *row += 1;
+                    true
+                } else {
+                    self.stage = Stage::SelectPhrase;
+                    true
+                }
+            }
+            Stage::SelectPhrase => {
+                self.stage = Stage::ExtendPhrase { step: 0 };
+                true
+            }
+            Stage::ExtendPhrase { step } => {
+                if *step + 1 < self.extension_count {
+                    *step += 1;
+                    true
+                } else {
+                    self.stage = Stage::Listen;
+                    true
+                }
+            }
+            Stage::Listen => {
+                self.stage = Stage::GuessVerb;
+                true
+            }
+            Stage::GuessVerb => {
+                if self.pass == 0 {
+                    self.pass += 1;
+                    self.stage = Stage::CreatePhrases { row: 0, column: 0 };
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 
     pub fn back(&mut self) -> bool {
-        match self
-            .history
-            .get_mut(self.history_index)
-            .unwrap()
-            .back(&self.config)
-        {
-            BackResult::Step => true,
-            BackResult::Error => panic!(),
-            BackResult::Back => {
-                if self.history_index == 0 {
-                    false
+        match &mut self.stage {
+            Stage::InputVerb => false,
+            Stage::CreatePhrases { row, column } => {
+                if *column > 0 {
+                    *column = 0;
+                } else if *row > 0 {
+                    *row -= 1;
+                    *column = 1;
                 } else {
-                    self.history_index -= 1;
-                    true
+                    self.stage = Stage::InputVerb;
                 }
+                true
+            }
+            Stage::ReadPhrases { row } => {
+                if *row > 0 {
+                    *row -= 1;
+                } else {
+                    self.stage = Stage::CreatePhrases {
+                        row: self.phrase_count - 1,
+                        column: 1,
+                    };
+                }
+                true
+            }
+            Stage::SelectPhrase => {
+                self.stage = Stage::ReadPhrases {
+                    row: self.phrase_count - 1,
+                };
+                true
+            }
+            Stage::ExtendPhrase { step } => {
+                if *step > 0 {
+                    *step -= 1;
+                } else {
+                    self.stage = Stage::SelectPhrase;
+                }
+                true
+            }
+            Stage::Listen => {
+                self.stage = Stage::ExtendPhrase {
+                    step: self.extension_count - 1,
+                };
+                true
+            }
+            Stage::GuessVerb => {
+                self.stage = Stage::Listen;
+                true
             }
         }
     }
@@ -99,73 +186,63 @@ impl VNeST {
     }
 
     pub fn can_go_next(&self) -> bool {
-        let stage = self.history.get(self.history_index).unwrap();
-        match stage {
+        match self.stage {
             Stage::InputVerb { .. } => true,
             Stage::CreatePhrases { .. } => true,
             Stage::ReadPhrases { .. } => true,
-            Stage::SelectPhrase { selected_phrase } => selected_phrase.is_some(),
-            Stage::ExtendPhrase { selected_phrase } => todo!(),
-            Stage::Listen => todo!(),
-            Stage::GuessVerb => todo!(),
+            Stage::SelectPhrase { .. } => self.passes[self.pass].selected_phrase.is_some(),
+            Stage::ExtendPhrase { .. } => true,
+            Stage::Listen { .. } => true,
+            Stage::GuessVerb { .. } => true,
         }
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::SubjectChanged(i, subject) => {
-                if let Some(Stage::CreatePhrases {
-                    verb,
-                    phrases,
-                    row,
-                    column,
-                }) = self.history.get_mut(self.history_index)
-                {
-                    if let Some(phrase) = phrases.get_mut(i) {
-                        phrase.subject = subject;
-                    } else {
-                        error!("Attempting to set subject value out of bounds");
+            Message::TextChanged(text) => {
+                let Pass {
+                    phrases, extension, ..
+                } = &mut self.passes[self.pass];
+                match self.stage {
+                    Stage::InputVerb => self.verb = text,
+                    Stage::CreatePhrases { row, column } => {
+                        if column == 0 {
+                            phrases[row].subject = text;
+                        } else {
+                            phrases[row].object = text
+                        }
                     }
-                }
+                    Stage::ExtendPhrase { step } => extension[step] = text,
+                    _ => error!(
+                        "Text input during invalid stage ({} in '{:?}' stage)",
+                        text, self.stage
+                    ),
+                };
             }
-            Message::VerbChanged(new_verb) => {
-                if let Some(Stage::InputVerb { verb }) = self.history.get_mut(self.history_index) {
-                    *verb = new_verb
-                }
-            }
-            Message::ObjectChanged(i, object) => {
-                if let Some(Stage::CreatePhrases {
-                    verb,
-                    phrases,
-                    row,
-                    column,
-                }) = self.history.get_mut(self.history_index)
-                {
-                    if let Some(phrase) = phrases.get_mut(i) {
-                        phrase.object = object;
-                    } else {
-                        error!("Attempting to set object value out of bounds");
-                    }
-                }
+            Message::SelectPhrase(new_phrase) => {
+                let Pass {
+                    selected_phrase, ..
+                } = &mut self.passes[self.pass];
+
+                *selected_phrase = new_phrase
             }
         }
         Task::none()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let stage = self.history.get(self.history_index).unwrap();
-        match stage {
-            Stage::InputVerb { verb } => {
+        match self.stage {
+            Stage::InputVerb => {
                 let mut v = column![phrase_input(
                     Some("Vem"),
-                    Some(verb),
+                    Some(&self.verb),
                     Some("Vad"),
                     None,
-                    Some(Box::new(|verb| Message::VerbChanged(verb))),
+                    Some(Box::new(|verb| Message::TextChanged(verb))),
                     None,
                 )];
 
-                for _ in 0..self.config.phrase_count {
+                for _ in 0..self.phrase_count {
                     v = v.push(Space::new().height(Length::Fill))
                 }
 
@@ -178,39 +255,37 @@ impl VNeST {
                     })
                     .into()
             }
-            Stage::CreatePhrases {
-                verb,
-                row,
-                phrases,
-                column,
-            } => {
+            Stage::CreatePhrases { row, column } => {
                 let mut v = column![phrase_input(
                     Some("Vem"),
-                    Some(verb),
+                    Some(&self.verb),
                     Some("Vad"),
                     None,
                     None,
                     None,
                 )];
 
-                for i in 0..self.config.phrase_count {
-                    if *row >= i
+                let pass = &self.passes[self.pass];
+                let phrases = &pass.phrases;
+
+                for i in 0..self.phrase_count {
+                    if row >= i
                         && let Some(Phrase { subject, object }) = phrases.get(i)
                     {
-                        let current_row = i == *row;
+                        let current_row = i == row;
 
                         v = v.push(phrase_input(
                             Some(subject),
                             None,
                             Some(object),
-                            if current_row && *column == 0 {
-                                Some(Box::new(move |subject| Message::SubjectChanged(i, subject)))
+                            if current_row && column == 0 {
+                                Some(Box::new(move |subject| Message::TextChanged(subject)))
                             } else {
                                 None
                             },
                             None,
-                            if current_row && *column == 1 {
-                                Some(Box::new(move |object| Message::ObjectChanged(i, object)))
+                            if current_row && column == 1 {
+                                Some(Box::new(move |object| Message::TextChanged(object)))
                             } else {
                                 None
                             },
@@ -229,9 +304,110 @@ impl VNeST {
                     })
                     .into()
             }
-            Stage::ReadPhrases { row } => todo!(),
-            Stage::SelectPhrase { selected_phrase } => todo!(),
-            Stage::ExtendPhrase { selected_phrase } => todo!(),
+            Stage::ReadPhrases { row } => {
+                let mut v = column![phrase_input(
+                    Some("Vem"),
+                    if row == 0 { Some(&self.verb) } else { None },
+                    Some("Vad"),
+                    None,
+                    None,
+                    None,
+                )];
+
+                let pass = &self.passes[self.pass];
+                let phrases = &pass.phrases;
+
+                for i in 0..self.phrase_count {
+                    if let Some(Phrase { subject, object }) = phrases.get(i) {
+                        let current_row = i + 1 == row;
+
+                        v = v.push(phrase_input(
+                            Some(subject),
+                            if current_row { Some(&self.verb) } else { None },
+                            Some(object),
+                            None,
+                            None,
+                            None,
+                        ));
+                    } else {
+                        v = v.push(Space::new().height(Length::Fill));
+                        error!(
+                            "Accessing phrase out of bounds (index={i}, length={})",
+                            phrases.len()
+                        );
+                    }
+                }
+
+                container(v.spacing(24.0))
+                    .padding(Padding {
+                        top: 16.0,
+                        right: 48.0,
+                        bottom: 16.0,
+                        left: 48.0,
+                    })
+                    .into()
+            }
+            Stage::SelectPhrase => {
+                let mut v = column![phrase_input(
+                    Some("Vem"),
+                    None,
+                    Some("Vad"),
+                    None,
+                    None,
+                    None,
+                )];
+
+                let pass = &self.passes[self.pass];
+                let phrases = &pass.phrases;
+                let selected_phrase = pass.selected_phrase;
+
+                for i in 0..self.phrase_count {
+                    if let Some(Phrase { subject, object }) = phrases.get(i) {
+                        v = v.push(stack!(
+                            phrase_input(
+                                Some(subject),
+                                Some(&self.verb),
+                                Some(object),
+                                None,
+                                None,
+                                None,
+                            ),
+                            container(
+                                float(text!("{}", i + 1)).translate(|_, _| Vector::new(-20.0, 0.0))
+                            )
+                            .center_y(Length::Fill)
+                            .width(Length::Fill),
+                            container(
+                                float(checkbox(selected_phrase == Some(i)).on_toggle(
+                                    move |selected| {
+                                        Message::SelectPhrase(if selected { Some(i) } else { None })
+                                    }
+                                ))
+                                .translate(|_, _| Vector::new(20.0, 0.0))
+                            )
+                            .center_y(Length::Fill)
+                            .width(Length::Fill)
+                            .align_x(Horizontal::Right),
+                        ));
+                    } else {
+                        v = v.push(Space::new().height(Length::Fill));
+                        error!(
+                            "Accessing phrase out of bounds (index={i}, length={})",
+                            phrases.len()
+                        );
+                    }
+                }
+
+                container(v.spacing(24.0))
+                    .padding(Padding {
+                        top: 16.0,
+                        right: 48.0,
+                        bottom: 16.0,
+                        left: 48.0,
+                    })
+                    .into()
+            }
+            Stage::ExtendPhrase { step } => todo!(),
             Stage::Listen => todo!(),
             Stage::GuessVerb => todo!(),
         }
@@ -329,113 +505,13 @@ fn phrase_input<'a>(
     .into()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
-    InputVerb {
-        verb: String,
-    },
-    CreatePhrases {
-        verb: String,
-        phrases: Vec<Phrase>,
-        row: usize,
-        column: usize,
-    },
-    ReadPhrases {
-        row: usize,
-    },
-    SelectPhrase {
-        selected_phrase: Option<usize>,
-    },
-    ExtendPhrase {
-        selected_phrase: usize,
-    },
+    InputVerb,
+    CreatePhrases { row: usize, column: usize },
+    ReadPhrases { row: usize },
+    SelectPhrase,
+    ExtendPhrase { step: usize },
     Listen,
     GuessVerb,
-}
-
-enum NoNextStage {
-    Step,
-    Done,
-    Error,
-}
-
-impl Stage {
-    pub fn next(self: &mut Self, config: &Config) -> Result<Self, NoNextStage> {
-        match self {
-            Stage::InputVerb { verb } => Ok(Stage::CreatePhrases {
-                verb: verb.to_string(),
-                phrases: vec![
-                    Phrase {
-                        subject: String::new(),
-                        object: String::new(),
-                    };
-                    config.phrase_count
-                ],
-                row: 0,
-                column: 0,
-            }),
-            Stage::CreatePhrases {
-                verb,
-                phrases,
-                row,
-                column,
-            } => {
-                if *column == 0 {
-                    *column = 1;
-                    Err(NoNextStage::Step)
-                } else if *column == 1 {
-                    *column = 0;
-                    *row += 1;
-
-                    if *row >= config.phrase_count {
-                        Ok(Stage::ReadPhrases { row: 0 })
-                    } else {
-                        Err(NoNextStage::Step)
-                    }
-                } else {
-                    unreachable!()
-                }
-            }
-            Stage::ReadPhrases { row } => todo!(),
-            Stage::SelectPhrase { selected_phrase } => todo!(),
-            Stage::ExtendPhrase { selected_phrase } => todo!(),
-            Stage::Listen => todo!(),
-            Stage::GuessVerb => todo!(),
-        }
-    }
-
-    pub fn back(self: &mut Self, config: &Config) -> BackResult {
-        match self {
-            Stage::InputVerb { .. } => BackResult::Back,
-            Stage::CreatePhrases {
-                verb,
-                phrases,
-                row,
-                column,
-            } => {
-                if *column == 0 {
-                    if *row == 0 {
-                        return BackResult::Back;
-                    } else {
-                        *row -= 1;
-                        *column = 1;
-                        return BackResult::Step;
-                    }
-                } else {
-                    *column = 0;
-                    return BackResult::Step;
-                }
-            }
-            Stage::ReadPhrases { row } => todo!(),
-            Stage::SelectPhrase { selected_phrase } => todo!(),
-            Stage::ExtendPhrase { selected_phrase } => todo!(),
-            Stage::Listen => todo!(),
-            Stage::GuessVerb => todo!(),
-        }
-    }
-}
-
-enum BackResult {
-    Step,
-    Error,
-    Back,
 }

@@ -53,7 +53,7 @@ impl State {
     }
     pub fn next(&mut self) {
         match self {
-            State::MainMenu(_) => *self = State::VNeST(VNeST::new()),
+            State::MainMenu(_) => *self = State::VNeST(VNeST::new(3, 3)),
             State::About(_) => (),
             State::VNeST(vnest) => {
                 if !vnest.next() {
@@ -100,7 +100,7 @@ impl App {
                 Task::none()
             }
             Message::Start => {
-                self.state = State::VNeST(VNeST::new());
+                self.state = State::VNeST(VNeST::new(3, 3));
                 Task::none()
             }
             Message::Back => {
