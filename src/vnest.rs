@@ -4,9 +4,10 @@ use iced::{
     Background, Border, Color, Element,
     Length::{self, FillPortion},
     Padding, Pixels, Task, Theme, Vector,
-    alignment::Horizontal,
+    alignment::{Horizontal, Vertical},
+    border::radius,
     widget::{
-        Id, Space, checkbox, column, container, float, operation, responsive, row, stack, text,
+        Id, Space, button, checkbox, column, container, float, responsive, row, stack, text,
         text_input,
     },
 };
@@ -24,7 +25,10 @@ const PAGE_PADDING: Padding = Padding {
 #[derive(Debug, Clone)]
 pub enum Message {
     TextChanged(String),
+    HelpChanged(usize, String),
     SelectPhrase(Option<usize>),
+    SelectHelp(Option<usize>),
+    CreatePhraseHelp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +52,7 @@ impl Pass {
 pub struct VNeST<'a, S: AsRef<str>> {
     phrase_count: usize,
     extensions: &'a [S],
+    help_count: usize,
 
     stage: Stage,
 
@@ -73,14 +78,22 @@ impl Phrase {
 }
 
 impl<'a, S: AsRef<str>> VNeST<'a, S> {
-    pub fn new(phrase_count: usize, extensions: &'a [S]) -> Self {
+    pub fn new(phrase_count: usize, extensions: &'a [S], help_count: usize) -> Self {
         Self {
             phrase_count,
             extensions,
+            help_count,
             stage: Stage::InputVerb,
             verb: String::new(),
             pass: 0,
             passes: vec![Pass::new(phrase_count, extensions.len()); 2],
+        }
+    }
+
+    pub fn lock_focus(&self) -> Option<Id> {
+        match self.stage {
+            Stage::CreatePhrasesHelp { .. } => None,
+            _ => Some(ACTIVE_INPUT_ID),
         }
     }
 
@@ -142,6 +155,26 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                     false
                 }
             }
+            Stage::CreatePhrasesHelp {
+                row,
+                column,
+                help,
+                selected_help,
+            } => {
+                let pass = &mut self.passes[self.pass];
+                let phrase = &mut pass.phrases[*row];
+                if *column == 0 {
+                    phrase.subject = help[selected_help.unwrap()].clone();
+                } else {
+                    phrase.object = help[selected_help.unwrap()].clone();
+                }
+
+                self.stage = Stage::CreatePhrases {
+                    row: *row,
+                    column: *column,
+                };
+                self.next()
+            }
         }
     }
 
@@ -201,6 +234,13 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                 }
                 true
             }
+            Stage::CreatePhrasesHelp { row, column, .. } => {
+                self.stage = Stage::CreatePhrases {
+                    row: *row,
+                    column: *column,
+                };
+                true
+            }
         }
     }
 
@@ -217,6 +257,7 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
             Stage::ExtendPhrase { .. } => true,
             Stage::Listen { .. } => true,
             Stage::GuessVerb { .. } => true,
+            Stage::CreatePhrasesHelp { selected_help, .. } => selected_help.is_some(),
         }
     }
 
@@ -242,12 +283,32 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                     ),
                 };
             }
+            Message::HelpChanged(i, text) => {
+                if let Stage::CreatePhrasesHelp { help, .. } = &mut self.stage {
+                    help[i] = text;
+                }
+            }
+            Message::SelectHelp(i) => {
+                if let Stage::CreatePhrasesHelp { selected_help, .. } = &mut self.stage {
+                    *selected_help = i;
+                }
+            }
             Message::SelectPhrase(new_phrase) => {
                 let Pass {
                     selected_phrase, ..
                 } = &mut self.passes[self.pass];
 
                 *selected_phrase = new_phrase
+            }
+            Message::CreatePhraseHelp => {
+                if let Stage::CreatePhrases { row, column } = self.stage {
+                    self.stage = Stage::CreatePhrasesHelp {
+                        row,
+                        column,
+                        help: vec![String::new(); self.help_count],
+                        selected_help: None,
+                    }
+                }
             }
         };
 
@@ -343,7 +404,46 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                     }
                 }
 
-                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
+                let help_button = if self.pass == 0 {
+                    float(
+                        button(
+                            text("?")
+                                .align_x(Horizontal::Center)
+                                .align_y(Vertical::Center)
+                                .font(BOLD),
+                        )
+                        .on_press(Message::CreatePhraseHelp)
+                        .width(Length::Fixed(32.0))
+                        .height(Length::Fixed(32.0))
+                        .style(|_, _| button::Style {
+                            background: Some(Background::Color(Color::from_rgb8(180, 180, 180))),
+                            text_color: Color::from_rgb8(110, 110, 110),
+                            border: Border {
+                                color: Color::from_rgb8(110, 110, 110),
+                                width: 2.0,
+                                radius: radius(16.0),
+                            },
+                            ..Default::default()
+                        }),
+                    )
+                    .translate(|_, _| Vector { x: -48.0, y: -16.0 })
+                    .into()
+                } else {
+                    Into::<Element<'_, Message>>::into(Space::new())
+                };
+
+                container(
+                    stack!(
+                        v.spacing(24.0),
+                        container(help_button)
+                            .align_left(Length::Fill)
+                            .align_top(Length::Fill)
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+                )
+                .padding(PAGE_PADDING)
+                .into()
             }
             Stage::ReadPhrases { row } => {
                 let mut v = column![textbox_row(
@@ -507,6 +607,44 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
             .spacing(24.0)
             .padding(PAGE_PADDING)
             .into(),
+            Stage::CreatePhrasesHelp {
+                ref help,
+                selected_help,
+                ..
+            } => {
+                let mut v = column![];
+
+                for (i, help) in help.iter().enumerate() {
+                    v = v.push(
+                        row!(
+                            textbox_row(
+                                vec![(
+                                    1,
+                                    Some((
+                                        help,
+                                        Some(Rc::new(move |help| Message::HelpChanged(i, help))),
+                                        None
+                                    ))
+                                )],
+                                None
+                            ),
+                            container(checkbox(selected_help == Some(i)).on_toggle(
+                                move |selected| {
+                                    if selected {
+                                        Message::SelectHelp(Some(i))
+                                    } else {
+                                        Message::SelectHelp(None)
+                                    }
+                                }
+                            ))
+                            .center_y(Length::Fill)
+                        )
+                        .spacing(TEXTBOX_SPACING),
+                    );
+                }
+
+                v.spacing(24.0).padding(PAGE_PADDING).into()
+            }
         }
     }
 }
@@ -599,13 +737,29 @@ fn textbox_row<'a>(
     .into()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stage {
     InputVerb,
-    CreatePhrases { row: usize, column: usize },
-    ReadPhrases { row: usize },
+    CreatePhrases {
+        row: usize,
+        column: usize,
+    },
+    ReadPhrases {
+        row: usize,
+    },
     SelectPhrase,
-    ExtendPhrase { step: usize },
+    ExtendPhrase {
+        step: usize,
+    },
     Listen,
-    GuessVerb { revealed: bool },
+    GuessVerb {
+        revealed: bool,
+    },
+
+    CreatePhrasesHelp {
+        row: usize,
+        column: usize,
+        help: Vec<String>,
+        selected_help: Option<usize>,
+    },
 }

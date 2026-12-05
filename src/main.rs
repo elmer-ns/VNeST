@@ -16,7 +16,9 @@ use crate::about::About;
 use crate::main_menu::MainMenu;
 use crate::vnest::VNeST;
 
+const PHRASE_COUNT: usize = 3;
 const EXTENSIONS: &'static [&'static str] = &["Var", "När", "Varför"];
+const HELP_COUNT: usize = 4;
 
 const ACTIVE_INPUT_ID: Id = Id::new("active_input");
 
@@ -27,7 +29,12 @@ const BOLD: Font = Font {
 
 const FONT: Font = Font::MONOSPACE;
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> iced::Result {
+    run()
+}
+
+pub fn run() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .window(iced::window::Settings {
             min_size: Some(Size::new(600.0, 400.0)),
@@ -60,7 +67,9 @@ impl<'a> State<'a> {
     }
     pub fn next(&mut self) {
         match self {
-            State::MainMenu(_) => *self = State::VNeST(VNeST::new(3, EXTENSIONS)),
+            State::MainMenu(_) => {
+                *self = State::VNeST(VNeST::new(PHRASE_COUNT, EXTENSIONS, HELP_COUNT))
+            }
             State::About(_) => (),
             State::VNeST(vnest) => {
                 if !vnest.next() {
@@ -76,17 +85,25 @@ struct App<'a> {
 }
 
 impl<'a> App<'a> {
+    fn lock_focus(&self) -> Option<Id> {
+        match self.state {
+            State::MainMenu(..) => None,
+            State::About(..) => None,
+            State::VNeST(ref vnest) => vnest.lock_focus(),
+        }
+    }
+
     fn can_go_back(&self) -> bool {
         match self.state {
-            State::MainMenu(_) => false,
-            State::About(_) => true,
+            State::MainMenu(..) => false,
+            State::About(..) => true,
             State::VNeST(ref vnest) => vnest.can_go_back(),
         }
     }
     fn can_go_next(&self) -> bool {
         match self.state {
-            State::MainMenu(_) => false,
-            State::About(_) => false,
+            State::MainMenu(..) => false,
+            State::About(..) => false,
             State::VNeST(ref vnest) => vnest.can_go_next(),
         }
     }
@@ -107,7 +124,7 @@ impl<'a> App<'a> {
                 Task::none()
             }
             Message::Start => {
-                self.state = State::VNeST(VNeST::new(3, EXTENSIONS));
+                self.state = State::VNeST(VNeST::new(PHRASE_COUNT, EXTENSIONS, HELP_COUNT));
                 Task::none()
             }
             Message::Back => {
@@ -131,10 +148,15 @@ impl<'a> App<'a> {
             }
             // Do nothing, but this will make sure we restore focus to active input
             Message::MouseClicked => Task::none(),
-            _ => todo!(),
         };
 
-        Task::batch(vec![t, focus(ACTIVE_INPUT_ID)])
+        let mut tasks = vec![t];
+
+        if let Some(id) = self.lock_focus() {
+            tasks.push(focus(id));
+        }
+
+        Task::batch(tasks)
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -202,7 +224,6 @@ impl<'a> App<'a> {
 
 #[derive(Debug, Clone)]
 enum Message {
-    MainMenu,
     About,
 
     Start,
