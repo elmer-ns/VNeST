@@ -1,22 +1,32 @@
 # Third-Party Software Notices
 
-This application integrates third-party software packages. The required copyright notices and licensing terms for these packages are detailed below.
+This application incorporates third-party software packages. The copyright notices and license terms applicable to those packages are reproduced below.
 
 ## Overview of Licenses Used
+
 {{#each overview}}
-* [{{~name~}}](#{{~id~}})
+- [{{{name}}}](#license-{{indices.[0]}}) ({{count}})
 {{/each}}
 
 ---
 
 {{#each licenses}}
-## {{name}}
+<a id="license-{{@index}}"></a>
 
-### Used by:
+## {{{name}}}
+
+### Used by
+
 {{#each used_by}}
-* **{{crate.name}} {{crate.version}}**
-  {{#if crate.repository}} - Repository: [{{crate.repository}}]({{crate.repository}}) {{/if}}
+- **{{{crate.name}}} {{crate.version}}**{{#if crate.repository}}
+  - Repository: {{{crate.repository}}}
+{{/if}}
 {{/each}}
 
-### License Text:
-{{{text}}} {{/each}}
+### License Text
+
+{{{text}}}
+
+---
+
+{{/each}}
