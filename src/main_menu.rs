@@ -4,7 +4,10 @@ use iced::{
     widget::{button, center_y, column, row, text},
 };
 
-use crate::{BOLD, Message};
+use crate::{
+    Message,
+    style::{self, BOLD, FONT_LARGE, FONT_MEDIUM, FONT_SMALL},
+};
 
 #[derive(PartialEq, Eq)]
 pub struct MainMenu;
@@ -14,21 +17,21 @@ impl MainMenu {
         center_y(
             column![
                 text("Verb - Nätverksstärkande Träning (VNeST-S)")
-                    .size(28)
+                    .size(FONT_LARGE)
                     .font(BOLD)
                     .center(),
                 text("Verb Network Strengthening Treatment - svensk version")
-                    .size(24)
+                    .size(FONT_MEDIUM)
                     .center(),
                 row![
-                    button(text("Starta"))
+                    button(text("Starta").size(FONT_SMALL))
                         .on_press(Message::Start)
-                        .style(button::primary),
-                    button(text("Om"))
+                        .style(style::button_primary),
+                    button(text("Om").size(FONT_SMALL))
                         .on_press(Message::About)
-                        .style(button::secondary)
+                        .style(style::button_secondary)
                 ]
-                .spacing(16)
+                .spacing(48.0)
             ]
             .width(Length::Fill)
             .height(Length::Shrink)

@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use iced::{
-    Background, Border, Color, Element,
+    Alignment, Background, Border, Color, Element,
     Length::{self, FillPortion},
-    Padding, Pixels, Task, Theme, Vector,
+    Padding, Pixels, Task, Vector,
     alignment::{Horizontal, Vertical},
     border::radius,
     widget::{
@@ -13,7 +13,10 @@ use iced::{
 };
 use log::error;
 
-use crate::{ACTIVE_INPUT_ID, BOLD};
+use crate::{
+    ACTIVE_INPUT_ID,
+    style::{self, BOLD, CHECKBOX_ICON, CHECKBOX_SIZE, FONT, FONT_MEDIUM, FONT_SMALL},
+};
 
 const PAGE_PADDING: Padding = Padding {
     top: 16.0,
@@ -517,21 +520,36 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                                 None
                             ),
                             container(
-                                float(text!("{}", i + 1)).translate(|_, _| Vector::new(-20.0, 0.0))
+                                float(
+                                    text!("{}", i + 1)
+                                        .font(BOLD)
+                                        .size(FONT_SMALL)
+                                        .width(CHECKBOX_SIZE)
+                                        .align_x(Alignment::End)
+                                )
+                                .translate(|_, _| Vector::new(-(CHECKBOX_SIZE + 12.0), 0.0))
                             )
                             .center_y(Length::Fill)
-                            .width(Length::Fill),
+                            .align_left(Length::Fill),
                             container(
-                                float(checkbox(selected_phrase == Some(i)).on_toggle(
-                                    move |selected| {
-                                        Message::SelectPhrase(if selected { Some(i) } else { None })
-                                    }
-                                ))
-                                .translate(|_, _| Vector::new(20.0, 0.0))
+                                float(
+                                    checkbox(selected_phrase == Some(i))
+                                        .on_toggle(move |selected| {
+                                            Message::SelectPhrase(if selected {
+                                                Some(i)
+                                            } else {
+                                                None
+                                            })
+                                        })
+                                        .style(style::checkbox)
+                                        .icon(CHECKBOX_ICON)
+                                        .width(Pixels(CHECKBOX_SIZE))
+                                        .size(Pixels(CHECKBOX_SIZE))
+                                )
+                                .translate(|_, _| Vector::new(CHECKBOX_SIZE + 12.0, 0.0))
                             )
                             .center_y(Length::Fill)
-                            .width(Length::Fill)
-                            .align_x(Horizontal::Right),
+                            .align_right(Length::Fill)
                         ));
                     } else {
                         v = v.push(Space::new().height(Length::Fill));
@@ -617,6 +635,7 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                 for (i, help) in help.iter().enumerate() {
                     v = v.push(
                         row!(
+                            text!("{}", i + 1).size(FONT_SMALL).font(BOLD),
                             textbox_row(
                                 vec![(
                                     1,
@@ -628,17 +647,20 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
                                 )],
                                 None
                             ),
-                            container(checkbox(selected_help == Some(i)).on_toggle(
-                                move |selected| {
+                            checkbox(selected_help == Some(i))
+                                .on_toggle(move |selected| {
                                     if selected {
                                         Message::SelectHelp(Some(i))
                                     } else {
                                         Message::SelectHelp(None)
                                     }
-                                }
-                            ))
-                            .center_y(Length::Fill)
+                                })
+                                .style(style::checkbox)
+                                .icon(CHECKBOX_ICON)
+                                .width(Pixels(CHECKBOX_SIZE))
+                                .size(Pixels(CHECKBOX_SIZE))
                         )
+                        .align_y(Vertical::Center)
                         .spacing(TEXTBOX_SPACING),
                     );
                 }
@@ -649,27 +671,10 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
     }
 }
 
-const TEXTBOX_BORDER: f32 = 2.0;
-const TEXTBOX_LINE_HEIGHT: f32 = 20.0;
-const TEXTBOX_FONT_SIZE: f32 = 16.0;
-const TEXTBOX_SPACING: f32 = 24.0;
-
-fn style_textbox<'a>(
-    _theme: &Theme,
-    _status: iced::widget::text_input::Status,
-) -> iced::widget::text_input::Style {
-    text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default()
-            .color(Color::from_rgb8(0, 123, 167))
-            .rounded(5)
-            .width(TEXTBOX_BORDER),
-        icon: Color::TRANSPARENT,
-        placeholder: Color::BLACK,
-        value: Color::BLACK,
-        selection: Color::from_rgb8(180, 184, 247),
-    }
-}
+pub const TEXTBOX_BORDER: f32 = 2.0;
+pub const TEXTBOX_LINE_HEIGHT: f32 = TEXTBOX_FONT_SIZE * 1.1;
+pub const TEXTBOX_FONT_SIZE: f32 = FONT_MEDIUM;
+pub const TEXTBOX_SPACING: f32 = 24.0;
 
 fn textbox_row<'a>(
     boxes: Vec<(
@@ -719,7 +724,7 @@ fn textbox_row<'a>(
                         .line_height(Pixels(TEXTBOX_LINE_HEIGHT))
                         .padding(pad)
                         .align_x(Horizontal::Center)
-                        .style(style_textbox);
+                        .style(style::textbox);
                     if let Some(id) = id {
                         t = t.id(id.clone())
                     }

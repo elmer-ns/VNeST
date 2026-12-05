@@ -2,6 +2,7 @@
 
 mod about;
 mod main_menu;
+mod style;
 mod vnest;
 
 use iced::event::listen_with;
@@ -14,6 +15,7 @@ use iced::{Element, Event, Font, Length, Size, Subscription, Task, Theme, font};
 
 use crate::about::About;
 use crate::main_menu::MainMenu;
+use crate::style::FONT;
 use crate::vnest::VNeST;
 
 const PHRASE_COUNT: usize = 3;
@@ -21,13 +23,6 @@ const EXTENSIONS: &'static [&'static str] = &["Var", "När", "Varför"];
 const HELP_COUNT: usize = 4;
 
 const ACTIVE_INPUT_ID: Id = Id::new("active_input");
-
-const BOLD: Font = Font {
-    weight: font::Weight::Bold,
-    ..FONT
-};
-
-const FONT: Font = Font::MONOSPACE;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> iced::Result {
@@ -163,7 +158,7 @@ impl<'a> App<'a> {
         let back_button: Element<'_, Message> = if self.can_go_back() {
             button("Tillbaka")
                 .on_press(Message::Back)
-                .style(button::secondary)
+                .style(style::button_secondary)
                 .into()
         } else {
             Space::new().into()
@@ -171,7 +166,7 @@ impl<'a> App<'a> {
         let next_button: Element<'_, Message> = if self.can_go_next() {
             button("Nästa")
                 .on_press(Message::Next)
-                .style(button::secondary)
+                .style(style::button_secondary)
                 .into()
         } else {
             Space::new().into()
