@@ -213,7 +213,7 @@ impl<'a> App<'a> {
     }
 
     fn theme(&self) -> Theme {
-        Theme::Light
+        Theme::CatppuccinLatte
     }
 }
 
