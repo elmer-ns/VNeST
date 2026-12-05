@@ -6,6 +6,7 @@ use iced::{
 
 use crate::{BOLD, Message};
 
+#[derive(PartialEq, Eq)]
 pub struct MainMenu;
 
 impl MainMenu {

@@ -1,13 +1,25 @@
 use std::rc::Rc;
 
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Padding, Pixels, Task, Theme, Vector,
-    alignment::{Horizontal, Vertical},
+    Background, Border, Color, Element,
+    Length::{self, FillPortion},
+    Padding, Pixels, Task, Theme, Vector,
+    alignment::Horizontal,
     widget::{
-        Space, checkbox, column, container, float, radio, responsive, row, stack, text, text_input,
+        Id, Space, checkbox, column, container, float, operation, responsive, row, stack, text,
+        text_input,
     },
 };
 use log::error;
+
+use crate::{ACTIVE_INPUT_ID, BOLD};
+
+const PAGE_PADDING: Padding = Padding {
+    top: 16.0,
+    right: 48.0,
+    bottom: 16.0,
+    left: 48.0,
+};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -15,7 +27,7 @@ pub enum Message {
     SelectPhrase(Option<usize>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Pass {
     phrases: Vec<Phrase>,
     selected_phrase: Option<usize>,
@@ -32,9 +44,10 @@ impl Pass {
     }
 }
 
-pub struct VNeST {
+#[derive(PartialEq, Eq)]
+pub struct VNeST<'a, S: AsRef<str>> {
     phrase_count: usize,
-    extension_count: usize,
+    extensions: &'a [S],
 
     stage: Stage,
 
@@ -44,7 +57,7 @@ pub struct VNeST {
     passes: Vec<Pass>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Phrase {
     subject: String,
     object: String,
@@ -59,15 +72,15 @@ impl Phrase {
     }
 }
 
-impl VNeST {
-    pub fn new(phrase_count: usize, extension_count: usize) -> Self {
+impl<'a, S: AsRef<str>> VNeST<'a, S> {
+    pub fn new(phrase_count: usize, extensions: &'a [S]) -> Self {
         Self {
             phrase_count,
-            extension_count,
+            extensions,
             stage: Stage::InputVerb,
             verb: String::new(),
             pass: 0,
-            passes: vec![Pass::new(phrase_count, extension_count); 2],
+            passes: vec![Pass::new(phrase_count, extensions.len()); 2],
         }
     }
 
@@ -105,7 +118,7 @@ impl VNeST {
                 true
             }
             Stage::ExtendPhrase { step } => {
-                if *step + 1 < self.extension_count {
+                if *step + 1 < self.extensions.len() {
                     *step += 1;
                     true
                 } else {
@@ -114,11 +127,14 @@ impl VNeST {
                 }
             }
             Stage::Listen => {
-                self.stage = Stage::GuessVerb;
+                self.stage = Stage::GuessVerb { revealed: false };
                 true
             }
-            Stage::GuessVerb => {
-                if self.pass == 0 {
+            Stage::GuessVerb { revealed } => {
+                if !*revealed {
+                    *revealed = true;
+                    true
+                } else if self.pass == 0 {
                     self.pass += 1;
                     self.stage = Stage::CreatePhrases { row: 0, column: 0 };
                     true
@@ -138,8 +154,11 @@ impl VNeST {
                 } else if *row > 0 {
                     *row -= 1;
                     *column = 1;
-                } else {
+                } else if self.pass == 0 {
                     self.stage = Stage::InputVerb;
+                } else {
+                    self.pass -= 1;
+                    self.stage = Stage::GuessVerb { revealed: true }
                 }
                 true
             }
@@ -170,12 +189,16 @@ impl VNeST {
             }
             Stage::Listen => {
                 self.stage = Stage::ExtendPhrase {
-                    step: self.extension_count - 1,
+                    step: self.extensions.len() - 1,
                 };
                 true
             }
-            Stage::GuessVerb => {
-                self.stage = Stage::Listen;
+            Stage::GuessVerb { revealed } => {
+                if *revealed {
+                    *revealed = false
+                } else {
+                    self.stage = Stage::Listen
+                }
                 true
             }
         }
@@ -226,43 +249,46 @@ impl VNeST {
 
                 *selected_phrase = new_phrase
             }
-        }
+        };
+
         Task::none()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
+        let text_changed: Rc<dyn Fn(String) -> Message> = Rc::new(Message::TextChanged);
+
         match self.stage {
             Stage::InputVerb => {
-                let mut v = column![phrase_input(
-                    Some("Vem"),
-                    Some(&self.verb),
-                    Some("Vad"),
-                    None,
-                    Some(Box::new(|verb| Message::TextChanged(verb))),
-                    None,
+                let mut v = column![textbox_row(
+                    vec![
+                        (1, Some(("Vem", None, None))),
+                        (
+                            1,
+                            Some((
+                                &self.verb,
+                                Some(text_changed.clone()),
+                                Some(ACTIVE_INPUT_ID)
+                            ))
+                        ),
+                        (1, Some(("Vad", None, None)))
+                    ],
+                    None
                 )];
 
                 for _ in 0..self.phrase_count {
                     v = v.push(Space::new().height(Length::Fill))
                 }
 
-                container(v.spacing(24.0))
-                    .padding(Padding {
-                        top: 16.0,
-                        right: 48.0,
-                        bottom: 16.0,
-                        left: 48.0,
-                    })
-                    .into()
+                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
             }
             Stage::CreatePhrases { row, column } => {
-                let mut v = column![phrase_input(
-                    Some("Vem"),
-                    Some(&self.verb),
-                    Some("Vad"),
-                    None,
-                    None,
-                    None,
+                let mut v = column![textbox_row(
+                    vec![
+                        (1, Some(("Vem", None, None))),
+                        (1, Some((&self.verb, None, None))),
+                        (1, Some(("Vad", None, None)))
+                    ],
+                    None
                 )];
 
                 let pass = &self.passes[self.pass];
@@ -274,44 +300,66 @@ impl VNeST {
                     {
                         let current_row = i == row;
 
-                        v = v.push(phrase_input(
-                            Some(subject),
+                        v = v.push(textbox_row(
+                            vec![
+                                (
+                                    1,
+                                    Some((
+                                        subject,
+                                        if current_row && column == 0 {
+                                            Some(text_changed.clone())
+                                        } else {
+                                            None
+                                        },
+                                        if current_row && column == 0 {
+                                            Some(ACTIVE_INPUT_ID)
+                                        } else {
+                                            None
+                                        },
+                                    )),
+                                ),
+                                (1, None),
+                                (
+                                    1,
+                                    Some((
+                                        object,
+                                        if current_row && column == 1 {
+                                            Some(text_changed.clone())
+                                        } else {
+                                            None
+                                        },
+                                        if current_row && column == 1 {
+                                            Some(ACTIVE_INPUT_ID)
+                                        } else {
+                                            None
+                                        },
+                                    )),
+                                ),
+                            ],
                             None,
-                            Some(object),
-                            if current_row && column == 0 {
-                                Some(Box::new(move |subject| Message::TextChanged(subject)))
-                            } else {
-                                None
-                            },
-                            None,
-                            if current_row && column == 1 {
-                                Some(Box::new(move |object| Message::TextChanged(object)))
-                            } else {
-                                None
-                            },
                         ))
                     } else {
                         v = v.push(Space::new().height(Length::Fill))
                     }
                 }
 
-                container(v.spacing(24.0))
-                    .padding(Padding {
-                        top: 16.0,
-                        right: 48.0,
-                        bottom: 16.0,
-                        left: 48.0,
-                    })
-                    .into()
+                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
             }
             Stage::ReadPhrases { row } => {
-                let mut v = column![phrase_input(
-                    Some("Vem"),
-                    if row == 0 { Some(&self.verb) } else { None },
-                    Some("Vad"),
-                    None,
-                    None,
-                    None,
+                let mut v = column![textbox_row(
+                    vec![
+                        (1, Some(("Vem", None, None))),
+                        (
+                            1,
+                            if row == 0 {
+                                Some((&self.verb, None, None))
+                            } else {
+                                None
+                            }
+                        ),
+                        (1, Some(("Vad", None, None)))
+                    ],
+                    None
                 )];
 
                 let pass = &self.passes[self.pass];
@@ -321,40 +369,36 @@ impl VNeST {
                     if let Some(Phrase { subject, object }) = phrases.get(i) {
                         let current_row = i + 1 == row;
 
-                        v = v.push(phrase_input(
-                            Some(subject),
-                            if current_row { Some(&self.verb) } else { None },
-                            Some(object),
-                            None,
-                            None,
+                        v = v.push(textbox_row(
+                            vec![
+                                (1, Some((subject, None, None))),
+                                (
+                                    1,
+                                    if current_row {
+                                        Some((&self.verb, None, None))
+                                    } else {
+                                        None
+                                    },
+                                ),
+                                (1, Some((object, None, None))),
+                            ],
                             None,
                         ));
                     } else {
                         v = v.push(Space::new().height(Length::Fill));
-                        error!(
-                            "Accessing phrase out of bounds (index={i}, length={})",
-                            phrases.len()
-                        );
                     }
                 }
 
-                container(v.spacing(24.0))
-                    .padding(Padding {
-                        top: 16.0,
-                        right: 48.0,
-                        bottom: 16.0,
-                        left: 48.0,
-                    })
-                    .into()
+                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
             }
             Stage::SelectPhrase => {
-                let mut v = column![phrase_input(
-                    Some("Vem"),
-                    None,
-                    Some("Vad"),
-                    None,
-                    None,
-                    None,
+                let mut v = column![textbox_row(
+                    vec![
+                        (1, Some(("Vem", None, None))),
+                        (1, None),
+                        (1, Some(("Vad", None, None)))
+                    ],
+                    None
                 )];
 
                 let pass = &self.passes[self.pass];
@@ -364,13 +408,13 @@ impl VNeST {
                 for i in 0..self.phrase_count {
                     if let Some(Phrase { subject, object }) = phrases.get(i) {
                         v = v.push(stack!(
-                            phrase_input(
-                                Some(subject),
-                                Some(&self.verb),
-                                Some(object),
-                                None,
-                                None,
-                                None,
+                            textbox_row(
+                                vec![
+                                    (1, Some((subject, None, None))),
+                                    (1, Some((&self.verb, None, None))),
+                                    (1, Some((object, None, None))),
+                                ],
+                                None
                             ),
                             container(
                                 float(text!("{}", i + 1)).translate(|_, _| Vector::new(-20.0, 0.0))
@@ -391,34 +435,90 @@ impl VNeST {
                         ));
                     } else {
                         v = v.push(Space::new().height(Length::Fill));
-                        error!(
-                            "Accessing phrase out of bounds (index={i}, length={})",
-                            phrases.len()
-                        );
                     }
                 }
 
-                container(v.spacing(24.0))
-                    .padding(Padding {
-                        top: 16.0,
-                        right: 48.0,
-                        bottom: 16.0,
-                        left: 48.0,
-                    })
-                    .into()
+                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
             }
-            Stage::ExtendPhrase { step } => todo!(),
-            Stage::Listen => todo!(),
-            Stage::GuessVerb => todo!(),
+            Stage::ExtendPhrase { step } => {
+                let pass = &self.passes[self.pass];
+                let Phrase { subject, object } = &pass.phrases[pass.selected_phrase.unwrap()];
+
+                let mut v = column![textbox_row(
+                    vec![
+                        (1, Some((subject, None, None))),
+                        (1, Some((&self.verb, None, None))),
+                        (1, Some((object, None, None)))
+                    ],
+                    None
+                ),];
+
+                let extensions = &pass.extension;
+
+                for i in 0..self.extensions.len() {
+                    if i <= step
+                        && let Some(extension) = extensions.get(i)
+                    {
+                        v = v.push(textbox_row(
+                            vec![
+                                (1, Some((&self.extensions[i].as_ref(), None, None))),
+                                (
+                                    2,
+                                    Some((
+                                        extension,
+                                        if i == step {
+                                            Some(text_changed.clone())
+                                        } else {
+                                            None
+                                        },
+                                        if i == step {
+                                            Some(ACTIVE_INPUT_ID)
+                                        } else {
+                                            None
+                                        },
+                                    )),
+                                ),
+                            ],
+                            Some(3),
+                        ));
+                    } else {
+                        v = v.push(Space::new().height(Length::Fill));
+                    }
+                }
+
+                container(v.spacing(24.0)).padding(PAGE_PADDING).into()
+            }
+            Stage::Listen => Space::new().into(),
+            Stage::GuessVerb { revealed } => column![
+                Space::new().height(Length::FillPortion(1)),
+                textbox_row(
+                    vec![
+                        (1, None),
+                        (
+                            1,
+                            Some((if revealed { &self.verb } else { "?" }, None, None))
+                        ),
+                        (1, None),
+                    ],
+                    None
+                ),
+                Space::new().height(FillPortion(1))
+            ]
+            .spacing(24.0)
+            .padding(PAGE_PADDING)
+            .into(),
         }
     }
 }
 
 const TEXTBOX_BORDER: f32 = 2.0;
+const TEXTBOX_LINE_HEIGHT: f32 = 20.0;
+const TEXTBOX_FONT_SIZE: f32 = 16.0;
+const TEXTBOX_SPACING: f32 = 24.0;
 
 fn style_textbox<'a>(
-    theme: &Theme,
-    status: iced::widget::text_input::Status,
+    _theme: &Theme,
+    _status: iced::widget::text_input::Status,
 ) -> iced::widget::text_input::Style {
     text_input::Style {
         background: Background::Color(Color::TRANSPARENT),
@@ -433,23 +533,17 @@ fn style_textbox<'a>(
     }
 }
 
-fn phrase_input<'a>(
-    subject: Option<&'a str>,
-    verb: Option<&'a str>,
-    object: Option<&'a str>,
-    subject_changed: Option<Box<dyn Fn(String) -> Message + 'a>>,
-    verb_changed: Option<Box<dyn Fn(String) -> Message + 'a>>,
-    object_changed: Option<Box<dyn Fn(String) -> Message + 'a>>,
+fn textbox_row<'a>(
+    boxes: Vec<(
+        u16,
+        Option<(&'a str, Option<Rc<dyn Fn(String) -> Message>>, Option<Id>)>,
+    )>,
+    fixed_columns: Option<usize>,
 ) -> Element<'a, Message> {
-    const LINE_HEIGHT: f32 = 20.0;
-    const FONT_SIZE: f32 = 16.0;
-
-    let subject_changed: Option<Rc<dyn Fn(String) -> Message>> = subject_changed.map(Rc::from);
-    let verb_changed: Option<Rc<dyn Fn(String) -> Message>> = verb_changed.map(Rc::from);
-    let object_changed: Option<Rc<dyn Fn(String) -> Message>> = object_changed.map(Rc::from);
+    let grid_columns = fixed_columns.unwrap_or_else(|| boxes.len());
 
     responsive(move |size| {
-        let pad_y = ((size.height - LINE_HEIGHT) / 2.0 - TEXTBOX_BORDER).max(0.0);
+        let pad_y = ((size.height - TEXTBOX_LINE_HEIGHT) / 2.0 - TEXTBOX_BORDER).max(0.0);
         let pad = Padding {
             top: pad_y,
             right: 8.0,
@@ -457,50 +551,50 @@ fn phrase_input<'a>(
             left: 8.0,
         };
 
+        let col_w = ((size.width - TEXTBOX_SPACING * (grid_columns - 1) as f32)
+            / grid_columns as f32)
+            .max(0.0);
+        let span_w = |span: u16| {
+            Length::Fixed(col_w * span as f32 + TEXTBOX_SPACING * span.saturating_sub(1) as f32)
+        };
+
         let hook =
             |c: &Option<Rc<dyn Fn(String) -> Message>>| c.clone().map(|f| move |s: String| f(s));
 
-        row![
-            if let Some(subject) = subject {
-                text_input("", subject)
-                    .on_input_maybe(hook(&subject_changed))
-                    .size(Pixels(FONT_SIZE))
-                    .line_height(Pixels(LINE_HEIGHT))
-                    .padding(pad)
-                    .align_x(Horizontal::Center)
-                    .style(style_textbox)
-                    .into()
-            } else {
-                Into::<Element<'a, Message>>::into(Space::new().width(Length::Fill))
-            },
-            if let Some(verb) = verb {
-                text_input("", verb)
-                    .on_input_maybe(hook(&verb_changed))
-                    .size(Pixels(FONT_SIZE))
-                    .line_height(Pixels(LINE_HEIGHT))
-                    .padding(pad)
-                    .align_x(Horizontal::Center)
-                    .style(style_textbox)
-                    .into()
-            } else {
-                Into::<Element<'a, Message>>::into(Space::new().width(Length::Fill))
-            },
-            if let Some(object) = object {
-                text_input("", object)
-                    .on_input_maybe(hook(&object_changed))
-                    .size(Pixels(FONT_SIZE))
-                    .line_height(Pixels(LINE_HEIGHT))
-                    .padding(pad)
-                    .align_x(Horizontal::Center)
-                    .style(style_textbox)
-                    .into()
-            } else {
-                Into::<Element<'a, Message>>::into(Space::new().width(Length::Fill))
+        let boxes = boxes.iter().map(|(span, bx)| {
+            (
+                *span,
+                bx.as_ref().map(|(text, cb, id)| (*text, hook(cb), id)),
+            )
+        });
+
+        let mut row = row![];
+
+        for (span, bx) in boxes {
+            row = match bx {
+                Some((text, cb, id)) => row.push({
+                    let mut t = text_input("", text)
+                        .on_input_maybe(cb)
+                        .width(span_w(span))
+                        .font(BOLD)
+                        .size(Pixels(TEXTBOX_FONT_SIZE))
+                        .line_height(Pixels(TEXTBOX_LINE_HEIGHT))
+                        .padding(pad)
+                        .align_x(Horizontal::Center)
+                        .style(style_textbox);
+                    if let Some(id) = id {
+                        t = t.id(id.clone())
+                    }
+                    t
+                }),
+                None => row.push(Space::new().width(span_w(span))),
             }
-        ]
-        .spacing(32.0)
-        .width(Length::Fill)
-        .into()
+        }
+
+        row.spacing(TEXTBOX_SPACING)
+            .width(Length::Fill)
+            .height(Length::FillPortion(1))
+            .into()
     })
     .into()
 }
@@ -513,5 +607,5 @@ pub enum Stage {
     SelectPhrase,
     ExtendPhrase { step: usize },
     Listen,
-    GuessVerb,
+    GuessVerb { revealed: bool },
 }

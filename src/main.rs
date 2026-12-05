@@ -5,14 +5,20 @@ mod main_menu;
 mod vnest;
 
 use iced::event::listen_with;
+use iced::keyboard::Key;
 use iced::keyboard::key::Named;
-use iced::keyboard::{Key, key};
-use iced::widget::{Space, button, column, container, row, text};
-use iced::{Element, Font, Length, Size, Subscription, Task, Theme, font};
+use iced::mouse::Button;
+use iced::widget::operation::focus;
+use iced::widget::{Id, Space, button, column, container, row};
+use iced::{Element, Event, Font, Length, Size, Subscription, Task, Theme, font};
 
 use crate::about::About;
 use crate::main_menu::MainMenu;
 use crate::vnest::VNeST;
+
+const EXTENSIONS: &'static [&'static str] = &["Var", "När", "Varför"];
+
+const ACTIVE_INPUT_ID: Id = Id::new("active_input");
 
 const BOLD: Font = Font {
     weight: font::Weight::Bold,
@@ -33,13 +39,14 @@ fn main() -> iced::Result {
         .run()
 }
 
-enum State {
+#[derive(PartialEq, Eq)]
+enum State<'a> {
     MainMenu(MainMenu),
     About(About),
-    VNeST(VNeST),
+    VNeST(VNeST<'a, &'a str>),
 }
 
-impl State {
+impl<'a> State<'a> {
     pub fn back(&mut self) {
         match self {
             State::MainMenu(_) => (),
@@ -53,7 +60,7 @@ impl State {
     }
     pub fn next(&mut self) {
         match self {
-            State::MainMenu(_) => *self = State::VNeST(VNeST::new(3, 3)),
+            State::MainMenu(_) => *self = State::VNeST(VNeST::new(3, EXTENSIONS)),
             State::About(_) => (),
             State::VNeST(vnest) => {
                 if !vnest.next() {
@@ -64,11 +71,11 @@ impl State {
     }
 }
 
-struct App {
-    state: State,
+struct App<'a> {
+    state: State<'a>,
 }
 
-impl App {
+impl<'a> App<'a> {
     fn can_go_back(&self) -> bool {
         match self.state {
             State::MainMenu(_) => false,
@@ -94,21 +101,25 @@ impl App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
+        let t = match message {
             Message::About => {
                 self.state = State::About(About);
                 Task::none()
             }
             Message::Start => {
-                self.state = State::VNeST(VNeST::new(3, 3));
+                self.state = State::VNeST(VNeST::new(3, EXTENSIONS));
                 Task::none()
             }
             Message::Back => {
-                self.state.back();
+                if self.can_go_back() {
+                    self.state.back();
+                }
                 Task::none()
             }
             Message::Next => {
-                self.state.next();
+                if self.can_go_next() || matches!(self.state, State::MainMenu(_)) {
+                    self.state.next();
+                }
                 Task::none()
             }
             Message::VNeST(message) => {
@@ -118,8 +129,12 @@ impl App {
                     unreachable!()
                 }
             }
+            // Do nothing, but this will make sure we restore focus to active input
+            Message::MouseClicked => Task::none(),
             _ => todo!(),
-        }
+        };
+
+        Task::batch(vec![t, focus(ACTIVE_INPUT_ID)])
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -157,15 +172,16 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        listen_with(|event, status, id| match event {
-            iced::Event::Keyboard(event) => match event {
-                iced::keyboard::Event::KeyReleased {
-                    key,
-                    modified_key,
-                    physical_key,
-                    location,
-                    modifiers,
-                } => match key {
+        listen_with(|event, _status, _id| match event {
+            Event::Mouse(event) => match event {
+                iced::mouse::Event::ButtonPressed(button) => match button {
+                    Button::Left => Some(Message::MouseClicked),
+                    _ => None,
+                },
+                _ => None,
+            },
+            Event::Keyboard(event) => match event {
+                iced::keyboard::Event::KeyReleased { key, .. } => match key {
                     Key::Named(named) => match named {
                         Named::Enter | Named::ArrowDown => Some(Message::Next),
                         Named::Escape | Named::ArrowUp => Some(Message::Back),
@@ -195,4 +211,6 @@ enum Message {
     Back,
 
     VNeST(vnest::Message),
+
+    MouseClicked,
 }
