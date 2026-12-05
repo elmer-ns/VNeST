@@ -15,3 +15,4 @@ getrandom = { version = "0.3.4", features = ["wasm_js"] }
 [dependencies]
 iced = { version = "0.14.0", features = ["advanced"] }
 log = "0.4.35"
+webbrowser = "1.2.8"

@@ -143,6 +143,10 @@ impl<'a> App<'a> {
             }
             // Do nothing, but this will make sure we restore focus to active input
             Message::MouseClicked => Task::none(),
+            Message::LinkOpened(link) => {
+                webbrowser::open(&link);
+                Task::none()
+            }
         };
 
         let mut tasks = vec![t];
@@ -229,4 +233,6 @@ enum Message {
     VNeST(vnest::Message),
 
     MouseClicked,
+
+    LinkOpened(String),
 }

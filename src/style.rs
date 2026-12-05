@@ -7,9 +7,13 @@ pub const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT
 };
+pub const ITALIC: Font = Font {
+    style: font::Style::Italic,
+    ..FONT
+};
 
 pub const FONT_LARGE: f32 = 24.0;
-pub const FONT_MEDIUM: f32 = 18.0;
+pub const FONT_MEDIUM: f32 = 20.0;
 pub const FONT_SMALL: f32 = 16.0;
 
 pub const CHECKBOX_SIZE: f32 = 24.0;
