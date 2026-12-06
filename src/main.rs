@@ -33,7 +33,7 @@ pub fn run() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .title("VNeST-S")
         .window(iced::window::Settings {
-            min_size: Some(Size::new(600.0, 300.0)),
+            min_size: Some(Size::new(650.0, 400.0)),
             ..Default::default()
         })
         .theme(App::theme)

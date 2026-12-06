@@ -18,7 +18,7 @@ impl About {
             container(column![
                 Space::new().height(Length::FillPortion(1)),
                 text("Om").font(BOLD).size(FONT_LARGE),
-                Space::new().height(Length::FillPortion(2)),
+                Space::new().height(Length::FillPortion(1)),
                 rich_text![span::<'_, (), Font>("Av: ").font(BOLD), "Elmer Nolgren Saldert"].size(FONT_MEDIUM).align_x(Alignment::Center),
                 rich_text![span("Källkod: ").font(BOLD), span("github.com/elmer-ns/VNeST").link("https://github.com/elmer-ns/VNeST".to_string())].size(FONT_MEDIUM).align_x(Alignment::Center).on_link_click(|link| Message::LinkOpened(link)),
                 Space::new().height(Length::FillPortion(2)),
