@@ -2,7 +2,10 @@ use iced::{Background, Border, Color, Font, Pixels, Theme, font, widget};
 
 use crate::vnest::TEXTBOX_BORDER;
 
-pub const FONT: Font = Font::MONOSPACE;
+pub const FONT: Font = Font {
+    family: font::Family::Name("Noto Sans Mono"),
+    ..Font::MONOSPACE
+};
 pub const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT

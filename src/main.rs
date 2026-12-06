@@ -11,7 +11,7 @@ use iced::keyboard::key::Named;
 use iced::mouse::Button;
 use iced::widget::operation::focus;
 use iced::widget::{Id, Space, button, column, container, row};
-use iced::{Element, Event, Font, Length, Size, Subscription, Task, Theme, font};
+use iced::{Element, Event, Length, Size, Subscription, Task, Theme};
 
 use crate::about::About;
 use crate::main_menu::MainMenu;
@@ -37,6 +37,10 @@ pub fn run() -> iced::Result {
         })
         .theme(App::theme)
         .default_font(FONT)
+        .font(
+            include_bytes!("../assets/Noto_Sans_Mono/NotoSansMono-VariableFont_wdth,wght.ttf")
+                .as_slice(),
+        )
         .subscription(App::subscription)
         .run()
 }
@@ -144,7 +148,7 @@ impl<'a> App<'a> {
             // Do nothing, but this will make sure we restore focus to active input
             Message::MouseClicked => Task::none(),
             Message::LinkOpened(link) => {
-                webbrowser::open(&link);
+                let _ = webbrowser::open(&link);
                 Task::none()
             }
         };

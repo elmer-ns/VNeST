@@ -15,7 +15,7 @@ use log::error;
 
 use crate::{
     ACTIVE_INPUT_ID,
-    style::{self, BOLD, CHECKBOX_ICON, CHECKBOX_SIZE, FONT, FONT_MEDIUM, FONT_SMALL},
+    style::{self, BOLD, CHECKBOX_ICON, CHECKBOX_SIZE, FONT_MEDIUM, FONT_SMALL},
 };
 
 const PAGE_PADDING: Padding = Padding {
