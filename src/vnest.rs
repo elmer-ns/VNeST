@@ -672,7 +672,7 @@ impl<'a, S: AsRef<str>> VNeST<'a, S> {
 }
 
 pub const TEXTBOX_BORDER: f32 = 2.0;
-pub const TEXTBOX_LINE_HEIGHT: f32 = TEXTBOX_FONT_SIZE * 1.1;
+pub const TEXTBOX_LINE_HEIGHT: f32 = TEXTBOX_FONT_SIZE * 1.4;
 pub const TEXTBOX_FONT_SIZE: f32 = FONT_MEDIUM;
 pub const TEXTBOX_SPACING: f32 = 24.0;
 
